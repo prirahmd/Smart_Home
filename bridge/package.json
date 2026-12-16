@@ -1,0 +1,16 @@
+{
+  "name": "smart-home-bridge",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Bridge USB Serial (Arduino UNO) <-> Firebase Realtime Database untuk Smart Home Control",
+  "scripts": {
+    "start": "node index.js",
+    "ports": "node index.js --list-ports"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.7",
+    "firebase": "^11.0.0",
+    "serialport": "^12.0.0"
+  }
+}

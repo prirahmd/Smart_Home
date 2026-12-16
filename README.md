@@ -40,7 +40,9 @@ Dashboard pemantauan dan kendali maket rumah pintar berbasis web (*mobile-first*
 
 ## Panduan Kolaborasi Tim
 - **Laptop B (Web App):** bekerja di folder `src/`.
-- **Laptop A (Arduino & Bridge):** dapat menambahkan folder `arduino/` (kode `.ino`) dan `bridge/` (skrip Python/Node.js).
+- **Laptop A (Arduino & Bridge):**
+  - Firmware Arduino UNO: [arduino/smart_home_uno/smart_home_uno.ino](arduino/smart_home_uno/smart_home_uno.ino) (lihat panduan wiring di [arduino/README.md](arduino/README.md)).
+  - Skrip Bridge Node.js: [bridge/index.js](bridge/index.js) (lihat panduan instalasi di [bridge/README.md](bridge/README.md)).
 - **Kontrak Data Firebase:** lihat [firebase/smarthome-seed.json](firebase/smarthome-seed.json) dan [ROADMAP.md](ROADMAP.md).
 
 ### Alur Git Harian

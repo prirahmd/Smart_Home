@@ -58,15 +58,15 @@ Dokumen ini merupakan panduan tahapan pengerjaan proyek **Aplikasi Web Smart Hom
   - **Area Depan (Teras):** Tombol Hijau (`D5`), Tombol Kuning (`D6`), Active Buzzer (`D7`), LCD 16x2 I2C (`A4` SDA & `A5` SCL).
   - **Area Dalam (Ruang Tengah):** DHT11 (`D2`), PIR (`D3`), Sensor Suara `DO` (`D4`), 2x LED Putih (`D9`).
   - **Area Jemuran (Belakang):** Sensor Air/Hujan (`A0`), Servo SG90 (`D10`).
-- [ ] **1.2 Firmware Terpadu Arduino UNO (`.ino`):**
+- [x] **1.2 Firmware Terpadu Arduino UNO (`.ino`):** (`arduino/smart_home_uno/smart_home_uno.ino`)
   - Bel Pintu: Tombol Hijau → buzzer 2x pelan (`GUEST`), Tombol Kuning → buzzer 3x cepat (`PARCEL`).
   - LCD 16x2: tampilkan pesan balasan dari Web App, lalu kembali ke standby suhu/kelembapan setelah timeout atau perintah reset (`""`).
   - Lampu Ruangan: PIR menyalakan lampu (auto-off 15 detik tanpa gerak), Sensor Suara 1x tepuk nyala / 2x tepuk mati, serta dukungan *override* `ON`/`OFF`/`AUTO`.
   - Kanopi Jemuran: Sensor air basah → Servo menutup otomatis; kering → membuka otomatis (mode `AUTO`), serta dukungan *override* `COVER`/`UNCOVER`/`AUTO`.
   - Protokol Serial `9600 baud` untuk kirim pembacaan sensor/event dan menerima perintah dari Laptop A.
-- [ ] **1.3 Skrip Bridge (Python / Node.js di Laptop A):**
+- [x] **1.3 Skrip Bridge (Node.js di Laptop A):** (`bridge/index.js`)
   - Membaca data Serial dari Arduino dan menuliskannya ke `/smarthome/sensors`, `/smarthome/status`, dan `/smarthome/events`.
-  - Mengirim heartbeat `/smarthome/meta/last_seen` (Unix timestamp ms) setiap 2–3 detik.
+  - Mengirim heartbeat `/smarthome/meta/last_seen` (Unix timestamp ms) setiap 2,5 detik.
   - Memantau `/smarthome/commands` berdasarkan perubahan `command_id` dan meneruskannya ke Arduino via Serial.
 
 ---
