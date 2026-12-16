@@ -14,39 +14,36 @@ export function LaundryAreaCard({
   onCanopyCommand,
 }) {
   const isClosed = canopyStatus === 'CLOSED';
+  const waterPercent = Math.min(100, Math.max(4, (Number(waterLevel) / 1023) * 100));
 
   return (
-    <section className="rounded-2xl border border-slate-200/80 bg-white p-4 shadow-sm sm:p-5">
-      <div className="mb-4 flex items-center justify-between gap-2">
-        <div className="flex items-center gap-2.5">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-sky-50 text-sky-600">
-            <Umbrella className="h-5 w-5" />
-          </div>
-          <div>
-            <h2 className="text-sm font-bold text-slate-900 sm:text-base">
-              Area Jemuran (Belakang)
-            </h2>
-            <p className="text-xs text-slate-500">
-              Sensor Air &amp; Kanopi Servo SG90
-            </p>
-          </div>
+    <section className="shadow-card rounded-3xl border border-slate-200/80 bg-white p-5 sm:p-6">
+      <div className="mb-5 flex items-center gap-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-sky-50 text-sky-600">
+          <Umbrella className="h-5 w-5" />
+        </div>
+        <div>
+          <h2 className="text-base font-bold text-slate-900">
+            Area Jemuran (Belakang)
+          </h2>
+          <p className="text-xs font-medium text-slate-500">
+            Sensor Air (A0) &amp; Kanopi Servo SG90
+          </p>
         </div>
       </div>
 
-      {/* Badge Status Cuaca */}
+      {/* Banner Status Cuaca + Progress Bar Level Air */}
       <div
-        className={`mb-4 flex items-center justify-between rounded-xl border p-3.5 transition-colors ${
+        className={`mb-4 rounded-[18px] border p-4 transition-colors duration-300 ${
           isRaining
-            ? 'border-sky-200 bg-sky-50 text-sky-900'
-            : 'border-amber-200/70 bg-amber-50/70 text-amber-900'
+            ? 'border-sky-300/80 bg-gradient-to-r from-sky-50 to-sky-100/75 text-sky-950'
+            : 'border-amber-200 bg-gradient-to-r from-amber-50 to-yellow-50/80 text-amber-950'
         }`}
       >
-        <div className="flex items-center gap-3">
+        <div className="mb-3 flex items-center gap-3">
           <div
-            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full ${
-              isRaining
-                ? 'bg-sky-500 text-white shadow-sm'
-                : 'bg-amber-400 text-white shadow-sm'
+            className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full text-white shadow-sm ${
+              isRaining ? 'bg-sky-600' : 'bg-amber-500'
             }`}
           >
             {isRaining ? (
@@ -59,47 +56,64 @@ export function LaundryAreaCard({
             <p className="text-sm font-bold">
               {isRaining ? 'Hujan – Kanopi Menutup' : 'Cerah – Jemuran Aman'}
             </p>
-            <p className="text-xs opacity-75">
-              Sensor Air: {waterLevel} / 1023
+            <p
+              className={`text-xs font-medium ${
+                isRaining ? 'text-sky-700' : 'text-amber-700'
+              }`}
+            >
+              Sensor Air (A0): {waterLevel} / 1023 &bull;{' '}
+              {isRaining ? 'Basah' : 'Kering'}
             </p>
           </div>
+        </div>
+
+        <div
+          className={`h-1.5 w-full overflow-hidden rounded-full ${
+            isRaining ? 'bg-sky-200/80' : 'bg-amber-200/70'
+          }`}
+        >
+          <div
+            className={`h-full rounded-full transition-all duration-300 ${
+              isRaining ? 'bg-sky-600' : 'bg-amber-500'
+            }`}
+            style={{ width: `${waterPercent}%` }}
+          />
         </div>
       </div>
 
       {/* Kontrol Kanopi Servo */}
-      <div className="rounded-xl border border-slate-200/80 bg-slate-50/70 p-3.5">
-        <div className="mb-3 flex items-center justify-between">
-          <div className="flex items-center gap-2.5">
+      <div className="rounded-[18px] border border-slate-200/80 bg-slate-50/80 p-4">
+        <div className="mb-3.5 flex items-center justify-between gap-2">
+          <div className="flex items-center gap-3">
             <div
-              className={`flex h-9 w-9 items-center justify-center rounded-full transition-colors ${
+              className={`flex h-10 w-10 shrink-0 items-center justify-center rounded-full transition-colors ${
                 isClosed
-                  ? 'bg-sky-600 text-white'
+                  ? 'bg-sky-600 text-white shadow-sm'
                   : 'bg-emerald-100 text-emerald-700'
               }`}
             >
               <ShieldCheck className="h-5 w-5" />
             </div>
             <div>
-              <p className="text-xs font-semibold text-slate-700">
-                Posisi Kanopi
-              </p>
-              <p className="text-[11px] text-slate-500">
+              <p className="text-sm font-bold text-slate-900">Posisi Kanopi</p>
+              <p className="text-[11px] font-medium text-slate-500">
                 Mode:{' '}
-                <span className="font-semibold">
+                <span className="font-bold">
                   {canopyCommandMode === 'COVER'
                     ? 'TUTUP'
                     : canopyCommandMode === 'UNCOVER'
                       ? 'BUKA'
                       : 'AUTO'}
                 </span>
+                {canopyCommandMode === 'AUTO' ? ' (Sensor Air)' : ' (Manual)'}
               </p>
             </div>
           </div>
 
           <span
-            className={`rounded-full px-2.5 py-1 text-xs font-bold ${
+            className={`rounded-full px-3 py-1 text-[11px] font-extrabold ${
               isClosed
-                ? 'bg-sky-100 text-sky-800'
+                ? 'bg-sky-600 text-white shadow-xs'
                 : 'bg-emerald-100 text-emerald-800'
             }`}
           >
@@ -108,7 +122,7 @@ export function LaundryAreaCard({
         </div>
 
         {/* Segmented Control */}
-        <div className="grid grid-cols-3 gap-1.5 rounded-xl bg-slate-200/70 p-1">
+        <div className="grid grid-cols-3 gap-1.5 rounded-[14px] bg-slate-200/70 p-1.5">
           {CANOPY_MODES.map((mode) => {
             const active = canopyCommandMode === mode.value;
             return (
@@ -116,10 +130,12 @@ export function LaundryAreaCard({
                 key={mode.value}
                 type="button"
                 onClick={() => onCanopyCommand(mode.value)}
-                className={`rounded-lg py-2 text-xs font-semibold transition active:scale-[0.98] ${
+                className={`rounded-[10px] py-2.5 text-xs transition active:scale-[0.98] ${
                   active
-                    ? 'bg-white text-indigo-700 shadow-sm'
-                    : 'text-slate-600 hover:text-slate-900'
+                    ? `shadow-soft bg-white font-bold ${
+                        isClosed ? 'text-sky-700' : 'text-indigo-700'
+                      }`
+                    : 'font-semibold text-slate-600 hover:text-slate-900'
                 }`}
               >
                 {mode.label}
