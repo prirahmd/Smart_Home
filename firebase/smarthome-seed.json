@@ -1,0 +1,31 @@
+{
+  "smarthome": {
+    "meta": {
+      "device_online": true,
+      "last_seen": 1765884420000
+    },
+    "sensors": {
+      "temperature": 27.5,
+      "humidity": 62,
+      "motion_detected": false,
+      "is_raining": false,
+      "water_level": 12
+    },
+    "status": {
+      "lamp": "OFF",
+      "lamp_mode": "AUTO",
+      "canopy": "OPEN",
+      "canopy_mode": "AUTO"
+    },
+    "commands": {
+      "lamp": "AUTO",
+      "canopy": "AUTO",
+      "lcd_message": "",
+      "command_id": 1765884420000
+    },
+    "events": {
+      "last_alert": "NONE",
+      "alert_timestamp": 0
+    }
+  }
+}

@@ -1,0 +1,8 @@
+{
+  "rules": {
+    "smarthome": {
+      ".read": true,
+      ".write": true
+    }
+  }
+}
