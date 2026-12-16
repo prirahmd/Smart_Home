@@ -49,12 +49,18 @@ export function FrontAreaCard({
     setStrippedNotice(false);
   };
 
-  // Format pratinjau LCD 16x2
-  const lcdLine1 = lcdMessage
-    ? lcdMessage.slice(0, 16).padEnd(16, ' ')
+  // Format pratinjau LCD 16x2 (tampilkan ketikan langsung agar terlihat batas baris 16 karakter)
+  const previewText = input || lcdMessage;
+  const lcdBadge = input
+    ? 'Pratinjau Ketikan'
+    : lcdMessage
+      ? 'Pesan Aktif'
+      : 'Mode Standby';
+  const lcdLine1 = previewText
+    ? previewText.slice(0, 16).padEnd(16, ' ')
     : `Suhu: ${Number(temperature).toFixed(1)} C`.padEnd(16, ' ');
-  const lcdLine2 = lcdMessage
-    ? lcdMessage.slice(16, 32).padEnd(16, ' ')
+  const lcdLine2 = previewText
+    ? previewText.slice(16, 32).padEnd(16, ' ')
     : `Lembap: ${Math.round(humidity)}%`.padEnd(16, ' ');
 
   return (
@@ -131,11 +137,11 @@ export function FrontAreaCard({
         <div className="mb-1.5 flex items-center justify-between text-[11px] text-slate-400">
           <span className="inline-flex items-center gap-1">
             <Monitor className="h-3.5 w-3.5" />
-            Pratinjau LCD 16x2
+            Pratinjau LCD 16x2 (2 Baris &times; 16 Karakter)
           </span>
-          <span>{lcdMessage ? 'Pesan Aktif' : 'Mode Standby'}</span>
+          <span>{lcdBadge}</span>
         </div>
-        <div className="font-mono-lcd overflow-hidden rounded-lg border border-emerald-500/30 bg-emerald-950/80 px-3 py-2 text-sm leading-relaxed tracking-widest text-emerald-300">
+        <div className="font-mono-lcd overflow-hidden rounded-lg border border-emerald-500/30 bg-emerald-950/80 px-2.5 py-2 text-[13px] leading-relaxed tracking-[0.12em] text-emerald-300 sm:px-3 sm:text-sm sm:tracking-widest">
           <div className="whitespace-pre">{lcdLine1}</div>
           <div className="whitespace-pre">{lcdLine2}</div>
         </div>

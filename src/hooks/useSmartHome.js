@@ -2,35 +2,38 @@ import { useState, useEffect, useRef, useCallback } from 'react';
 import { ref, onValue, update } from 'firebase/database';
 import { database, isFirebaseConfigured } from '../firebase';
 
-const DEFAULT_DATA = {
-  meta: {
-    device_online: true,
-    last_seen: Date.now(),
-  },
-  sensors: {
-    temperature: 27.5,
-    humidity: 62,
-    motion_detected: false,
-    is_raining: false,
-    water_level: 12,
-  },
-  status: {
-    lamp: 'OFF',
-    lamp_mode: 'AUTO',
-    canopy: 'OPEN',
-    canopy_mode: 'AUTO',
-  },
-  commands: {
-    lamp: 'AUTO',
-    canopy: 'AUTO',
-    lcd_message: '',
-    command_id: Date.now(),
-  },
-  events: {
-    last_alert: 'NONE',
-    alert_timestamp: 0,
-  },
-};
+function createInitialData() {
+  const ts = Date.now();
+  return {
+    meta: {
+      device_online: true,
+      last_seen: ts,
+    },
+    sensors: {
+      temperature: 27.5,
+      humidity: 62,
+      motion_detected: false,
+      is_raining: false,
+      water_level: 12,
+    },
+    status: {
+      lamp: 'OFF',
+      lamp_mode: 'AUTO',
+      canopy: 'OPEN',
+      canopy_mode: 'AUTO',
+    },
+    commands: {
+      lamp: 'AUTO',
+      canopy: 'AUTO',
+      lcd_message: '',
+      command_id: ts,
+    },
+    events: {
+      last_alert: 'NONE',
+      alert_timestamp: 0,
+    },
+  };
+}
 
 export function sanitizeAscii(input) {
   // Hanya izinkan karakter ASCII cetak standar (0x20 - 0x7E), maksimal 32 karakter
@@ -47,7 +50,9 @@ function formatTime(date = new Date()) {
 }
 
 export function useSmartHome() {
-  const [data, setData] = useState(DEFAULT_DATA);
+  const [demoMode, setDemoMode] = useState(!isFirebaseConfigured);
+  const [liveData, setLiveData] = useState(() => createInitialData());
+  const [demoData, setDemoData] = useState(() => createInitialData());
   const [now, setNow] = useState(Date.now());
   const [alertDismissedAt, setAlertDismissedAt] = useState(0);
   const [logs, setLogs] = useState(() => [
@@ -56,12 +61,13 @@ export function useSmartHome() {
       time: formatTime(),
       text: isFirebaseConfigured
         ? 'Terhubung ke Firebase Realtime Database'
-        : 'Berjalan dalam Mode Simulasi (Mock Data)',
+        : 'Berjalan dalam Demo Mode (.env Firebase belum diisi)',
       type: 'info',
     },
   ]);
 
-  const prevDataRef = useRef(null);
+  const prevLiveRef = useRef(null);
+  const prevDemoRef = useRef(null);
   const mockOnlineRef = useRef(true);
 
   const appendLog = useCallback((text, type = 'info') => {
@@ -80,9 +86,8 @@ export function useSmartHome() {
   useEffect(() => {
     const timer = setInterval(() => {
       setNow(Date.now());
-      // Di mode simulasi, perbarui heartbeat last_seen jika perangkat disimulasikan online
-      if (!isFirebaseConfigured && mockOnlineRef.current) {
-        setData((prev) => ({
+      if (demoMode && mockOnlineRef.current) {
+        setDemoData((prev) => ({
           ...prev,
           meta: {
             ...prev.meta,
@@ -93,14 +98,14 @@ export function useSmartHome() {
       }
     }, 1000);
     return () => clearInterval(timer);
-  }, []);
+  }, [demoMode]);
 
   // Deteksi perubahan state untuk mencatat ke Log Aktivitas secara otomatis
   const recordStateChanges = useCallback(
-    (next) => {
-      const prev = prevDataRef.current;
+    (next, prevRef) => {
+      const prev = prevRef.current;
       if (!prev) {
-        prevDataRef.current = next;
+        prevRef.current = next;
         return;
       }
 
@@ -141,22 +146,20 @@ export function useSmartHome() {
         );
       }
 
-      if (
-        next.sensors?.motion_detected &&
-        !prev.sensors?.motion_detected
-      ) {
+      if (next.sensors?.motion_detected && !prev.sensors?.motion_detected) {
         appendLog('Gerakan terdeteksi di ruang tengah (PIR)', 'motion');
       }
 
-      prevDataRef.current = next;
+      prevRef.current = next;
     },
     [appendLog]
   );
 
-  // Subscribe ke Firebase Realtime Database (/smarthome) jika terkonfigurasi
+  // Subscribe ke Firebase Realtime Database (/smarthome) jika terkonfigurasi & tidak dalam Demo Mode
   useEffect(() => {
-    if (!isFirebaseConfigured || !database) return;
+    if (!isFirebaseConfigured || !database || demoMode) return;
 
+    const defaults = createInitialData();
     const smartHomeRef = ref(database, 'smarthome');
     const unsubscribe = onValue(
       smartHomeRef,
@@ -164,14 +167,14 @@ export function useSmartHome() {
         const val = snapshot.val();
         if (val) {
           const merged = {
-            meta: { ...DEFAULT_DATA.meta, ...val.meta },
-            sensors: { ...DEFAULT_DATA.sensors, ...val.sensors },
-            status: { ...DEFAULT_DATA.status, ...val.status },
-            commands: { ...DEFAULT_DATA.commands, ...val.commands },
-            events: { ...DEFAULT_DATA.events, ...val.events },
+            meta: { ...defaults.meta, ...val.meta },
+            sensors: { ...defaults.sensors, ...val.sensors },
+            status: { ...defaults.status, ...val.status },
+            commands: { ...defaults.commands, ...val.commands },
+            events: { ...defaults.events, ...val.events },
           };
-          setData(merged);
-          recordStateChanges(merged);
+          setLiveData(merged);
+          recordStateChanges(merged, prevLiveRef);
         }
       },
       (error) => {
@@ -180,19 +183,40 @@ export function useSmartHome() {
     );
 
     return () => unsubscribe();
-  }, [appendLog, recordStateChanges]);
+  }, [appendLog, demoMode, recordStateChanges]);
+
+  // Sakelar Toggle Demo Mode
+  const toggleDemoMode = useCallback(() => {
+    if (!isFirebaseConfigured) return;
+    setDemoMode((prev) => {
+      const next = !prev;
+      if (next) {
+        mockOnlineRef.current = true;
+        setDemoData((d) => ({
+          ...d,
+          meta: { device_online: true, last_seen: Date.now() },
+        }));
+        appendLog('Demo Mode diaktifkan (menggunakan data simulasi)', 'info');
+      } else {
+        appendLog('Demo Mode dimatikan (kembali ke Firebase Live)', 'info');
+      }
+      return next;
+    });
+  }, [appendLog]);
+
+  const data = demoMode ? demoData : liveData;
 
   // Helper kirim perintah ke /smarthome/commands
   const sendLampCommand = useCallback(
     async (mode) => {
       const commandId = Date.now();
-      if (isFirebaseConfigured && database) {
+      if (!demoMode && isFirebaseConfigured && database) {
         await update(ref(database, 'smarthome/commands'), {
           lamp: mode,
           command_id: commandId,
         });
       } else {
-        setData((prev) => {
+        setDemoData((prev) => {
           const nextLamp =
             mode === 'ON'
               ? 'ON'
@@ -214,25 +238,25 @@ export function useSmartHome() {
               lamp_mode: mode === 'AUTO' ? 'AUTO' : 'MANUAL',
             },
           };
-          recordStateChanges(next);
+          recordStateChanges(next, prevDemoRef);
           return next;
         });
       }
       appendLog(`Mode lampu diatur ke ${mode}`, 'lamp');
     },
-    [appendLog, recordStateChanges]
+    [appendLog, demoMode, recordStateChanges]
   );
 
   const sendCanopyCommand = useCallback(
     async (mode) => {
       const commandId = Date.now();
-      if (isFirebaseConfigured && database) {
+      if (!demoMode && isFirebaseConfigured && database) {
         await update(ref(database, 'smarthome/commands'), {
           canopy: mode,
           command_id: commandId,
         });
       } else {
-        setData((prev) => {
+        setDemoData((prev) => {
           const nextCanopy =
             mode === 'COVER'
               ? 'CLOSED'
@@ -254,7 +278,7 @@ export function useSmartHome() {
               canopy_mode: mode === 'AUTO' ? 'AUTO' : 'MANUAL',
             },
           };
-          recordStateChanges(next);
+          recordStateChanges(next, prevDemoRef);
           return next;
         });
       }
@@ -262,7 +286,7 @@ export function useSmartHome() {
         mode === 'COVER' ? 'TUTUP' : mode === 'UNCOVER' ? 'BUKA' : 'AUTO';
       appendLog(`Mode kanopi diatur ke ${label}`, 'canopy');
     },
-    [appendLog, recordStateChanges]
+    [appendLog, demoMode, recordStateChanges]
   );
 
   const sendLcdMessage = useCallback(
@@ -270,13 +294,13 @@ export function useSmartHome() {
       const cleanMessage = sanitizeAscii(rawMessage);
       const commandId = Date.now();
 
-      if (isFirebaseConfigured && database) {
+      if (!demoMode && isFirebaseConfigured && database) {
         await update(ref(database, 'smarthome/commands'), {
           lcd_message: cleanMessage,
           command_id: commandId,
         });
       } else {
-        setData((prev) => ({
+        setDemoData((prev) => ({
           ...prev,
           commands: {
             ...prev.commands,
@@ -292,17 +316,17 @@ export function useSmartHome() {
         appendLog(`Pesan "${cleanMessage}" dikirim ke LCD`, 'lcd');
       }
     },
-    [appendLog]
+    [appendLog, demoMode]
   );
 
   const dismissAlert = useCallback(async () => {
     setAlertDismissedAt(data.events.alert_timestamp || Date.now());
-    if (isFirebaseConfigured && database) {
+    if (!demoMode && isFirebaseConfigured && database) {
       await update(ref(database, 'smarthome/events'), {
         last_alert: 'NONE',
       });
     } else {
-      setData((prev) => ({
+      setDemoData((prev) => ({
         ...prev,
         events: {
           ...prev.events,
@@ -310,13 +334,13 @@ export function useSmartHome() {
         },
       }));
     }
-  }, [data.events.alert_timestamp]);
+  }, [data.events.alert_timestamp, demoMode]);
 
-  // --- Fungsi Simulasi khusus Mode Mock (Laptop B tanpa hardware) ---
+  // --- Fungsi Simulasi khusus Demo Mode ---
   const simulateAlert = useCallback(
     (type) => {
       const ts = Date.now();
-      setData((prev) => {
+      setDemoData((prev) => {
         const next = {
           ...prev,
           events: {
@@ -324,7 +348,7 @@ export function useSmartHome() {
             alert_timestamp: ts,
           },
         };
-        recordStateChanges(next);
+        recordStateChanges(next, prevDemoRef);
         return next;
       });
     },
@@ -332,7 +356,7 @@ export function useSmartHome() {
   );
 
   const simulateToggleRain = useCallback(() => {
-    setData((prev) => {
+    setDemoData((prev) => {
       const nextRain = !prev.sensors.is_raining;
       const nextCanopy =
         prev.commands.canopy === 'AUTO'
@@ -352,13 +376,13 @@ export function useSmartHome() {
           canopy: nextCanopy,
         },
       };
-      recordStateChanges(next);
+      recordStateChanges(next, prevDemoRef);
       return next;
     });
   }, [recordStateChanges]);
 
   const simulateToggleMotion = useCallback(() => {
-    setData((prev) => {
+    setDemoData((prev) => {
       const nextMotion = !prev.sensors.motion_detected;
       const nextLamp =
         prev.commands.lamp === 'AUTO'
@@ -377,18 +401,46 @@ export function useSmartHome() {
           lamp: nextLamp,
         },
       };
-      recordStateChanges(next);
+      recordStateChanges(next, prevDemoRef);
       return next;
     });
   }, [recordStateChanges]);
 
   const simulateToggleOnline = useCallback(() => {
     mockOnlineRef.current = !mockOnlineRef.current;
-    setData((prev) => ({
+    setDemoData((prev) => ({
       ...prev,
       meta: {
         device_online: mockOnlineRef.current,
         last_seen: mockOnlineRef.current ? Date.now() : Date.now() - 15000,
+      },
+    }));
+    appendLog(
+      mockOnlineRef.current
+        ? 'Simulasi perangkat kembali Online'
+        : 'Simulasi perangkat Offline (>10 detik)',
+      'info'
+    );
+  }, [appendLog]);
+
+  const simulateSetTemperature = useCallback((temp) => {
+    const clamped = Math.min(45, Math.max(15, Math.round(temp * 2) / 2));
+    setDemoData((prev) => ({
+      ...prev,
+      sensors: {
+        ...prev.sensors,
+        temperature: clamped,
+      },
+    }));
+  }, []);
+
+  const simulateSetHumidity = useCallback((hum) => {
+    const clamped = Math.min(95, Math.max(20, Math.round(hum)));
+    setDemoData((prev) => ({
+      ...prev,
+      sensors: {
+        ...prev.sensors,
+        humidity: clamped,
       },
     }));
   }, []);
@@ -404,7 +456,9 @@ export function useSmartHome() {
   return {
     data,
     isOnline,
-    isMockMode: !isFirebaseConfigured,
+    isFirebaseConfigured,
+    demoMode,
+    toggleDemoMode,
     activeAlert,
     logs,
     sendLampCommand,
@@ -416,6 +470,8 @@ export function useSmartHome() {
       simulateToggleRain,
       simulateToggleMotion,
       simulateToggleOnline,
+      simulateSetTemperature,
+      simulateSetHumidity,
     },
   };
 }

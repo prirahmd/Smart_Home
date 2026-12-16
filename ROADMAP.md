@@ -46,10 +46,10 @@ Dokumen ini merupakan panduan tahapan pengerjaan proyek **Aplikasi Web Smart Hom
   - `LivingRoomCard`: Monitor Suhu (°C) & Kelembapan (%), status PIR, status lampu aktual, & tombol mode `ON`/`OFF`/`AUTO`.
   - `LaundryAreaCard`: Status cuaca (*Cerah*/*Hujan*), posisi kanopi aktual, & tombol mode `TUTUP`/`BUKA`/`AUTO`.
   - `ActivityLog`: Riwayat 5–10 kejadian terakhir secara real-time (`HH:MM:SS`).
-- [ ] **1.3 Demo Mode & Panel Simulasi Lengkap:**
+- [x] **1.3 Demo Mode & Panel Simulasi Lengkap:**
   - Tambahkan sakelar toggle **Demo Mode** di header (otomatis aktif jika `.env` kosong).
   - Lengkapi panel simulasi untuk tes bel Tamu, Kurir, Hujan, PIR, status Offline, serta perubahan Suhu & Kelembapan.
-- [ ] **1.4 Pengujian Mandiri (Web App + Firebase Console):**
+- [x] **1.4 Pengujian Mandiri (Web App + Firebase Console):**
   - Uji responsivitas di layar mobile (`360px–430px`) tanpa *horizontal scroll*.
   - Uji perubahan data manual di Firebase Console → pastikan angka & status di Web App berubah dalam `< 1 detik`.
 

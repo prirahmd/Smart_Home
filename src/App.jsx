@@ -10,7 +10,9 @@ export default function App() {
   const {
     data,
     isOnline,
-    isMockMode,
+    isFirebaseConfigured,
+    demoMode,
+    toggleDemoMode,
     activeAlert,
     logs,
     sendLampCommand,
@@ -22,14 +24,22 @@ export default function App() {
 
   return (
     <div className="min-h-screen bg-slate-50 pb-10">
-      <Header isOnline={isOnline} isMockMode={isMockMode} />
+      <Header
+        isOnline={isOnline}
+        demoMode={demoMode}
+        isFirebaseConfigured={isFirebaseConfigured}
+        onToggleDemoMode={toggleDemoMode}
+      />
 
       <main className="mx-auto max-w-5xl space-y-4 px-4 pt-4 sm:space-y-5 sm:px-6 sm:pt-6">
-        {isMockMode && (
+        {demoMode && (
           <SimulationBar
+            temperature={data.sensors.temperature}
+            humidity={data.sensors.humidity}
             isRaining={data.sensors.is_raining}
             motionDetected={data.sensors.motion_detected}
             isOnline={isOnline}
+            isFirebaseConfigured={isFirebaseConfigured}
             simulation={simulation}
           />
         )}
