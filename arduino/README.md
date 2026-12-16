@@ -22,9 +22,14 @@ Buka **Sketch → Include Library → Manage Libraries...**, lalu install:
 | `A4` | LCD 16x2 I2C | `SDA` |
 | `A5` | LCD 16x2 I2C | `SCL` |
 
-## Catatan Kalibrasi
-Sebelum pemasangan permanen di maket, sesuaikan konstanta di bagian atas [smart_home_uno.ino](smart_home_uno.ino):
-- `LCD_I2C_ADDR`: default `0x27` (ganti ke `0x3F` jika layar menyala tapi teks tidak muncul).
+## Kalibrasi Cepat Sebelum Perakitan Permanen
+Upload sketsa [calibration_test.ino](calibration_test/calibration_test.ino) terlebih dahulu lalu buka **Serial Monitor (`9600 baud`, Newline)** untuk:
+- Otomatis mendeteksi alamat I2C LCD (`0x27` atau `0x3F`).
+- Melihat angka mentah sensor air (`A0`) saat kering vs basah.
+- Menguji sudut Servo SG90 (`S15`, `S90`, `S105`), LED (`L1`/`L0`), dan Buzzer (`B1`/`B2`).
+
+Setelah nilai pas ditemukan, masukkan ke konstanta di bagian atas [smart_home_uno.ino](smart_home_uno/smart_home_uno.ino):
+- `LCD_I2C_ADDR`: default `0x27` (ganti ke `0x3F` jika layar tidak menampilkan teks).
 - `CANOPY_OPEN_ANGLE` & `CANOPY_CLOSED_ANGLE`: sesuaikan derajat buka/tutup agar mekanik kanopi kipas lipat tidak macet.
 - `WATER_ACTIVE_HIGH` & `WATER_THRESHOLD`:
   - Modul **Water Level merah** (nilai naik saat basah) → `WATER_ACTIVE_HIGH true`.

@@ -22,4 +22,15 @@ Skrip Node.js ini menjembatani **Arduino UNO** (via kabel USB Serial `9600 baud`
    npm start
    ```
 
+## Mode Pengujian Tanpa Hardware Fisik
+- **Virtual Arduino Simulator (Interaktif Live ke Firebase):**
+  ```bash
+  npm run simulate
+  ```
+  Membuat Web App langsung berstatus **`Online`** dan memungkinkan simulasi Bel Tamu (`g`), Kurir (`p`), Hujan (`r`), PIR (`m`), dan Suhu (`t`) secara live lewat Firebase.
+- **Uji Integrasi Otomatis (5 Skenario Fase 2):**
+  ```bash
+  npm run test:e2e
+  ```
+
 > **Catatan:** Jangan buka **Serial Monitor** di Arduino IDE bersamaan saat skrip Bridge sedang berjalan, karena port COM hanya bisa dipakai oleh satu program pada satu waktu.
