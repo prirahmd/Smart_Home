@@ -1,12 +1,14 @@
 # Dependencies
 node_modules/
 
-# Build output
+# Build & cache output
 dist/
+.firebase/
 
-# Environment variables
+# Environment variables & private keys
 .env
 .env.local
+bridge/service-account.json
 
 # Logs & OS
 *.log

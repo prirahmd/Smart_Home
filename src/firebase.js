@@ -1,5 +1,7 @@
 import { initializeApp } from 'firebase/app';
 import { getDatabase } from 'firebase/database';
+import { getAuth } from 'firebase/auth';
+import { getMessaging, isSupported } from 'firebase/messaging';
 
 const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY,
@@ -17,10 +19,23 @@ export const isFirebaseConfigured = Boolean(
 
 let app = null;
 let database = null;
+let auth = null;
+let messagingPromise = null;
 
 if (isFirebaseConfigured) {
   app = initializeApp(firebaseConfig);
   database = getDatabase(app);
+  auth = getAuth(app);
 }
 
-export { app, database };
+export function getMessagingInstance() {
+  if (!app) return Promise.resolve(null);
+  if (!messagingPromise) {
+    messagingPromise = isSupported()
+      .then((supported) => (supported ? getMessaging(app) : null))
+      .catch(() => null);
+  }
+  return messagingPromise;
+}
+
+export { app, database, auth };

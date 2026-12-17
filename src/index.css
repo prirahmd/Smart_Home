@@ -3,7 +3,8 @@
 @layer base {
   body {
     font-family: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
-    background: linear-gradient(180deg, #f6f8fc 0%, #eef2f8 100%);
+    background-color: #E6F1FA;
+    color: #1E2433;
     min-height: 100vh;
     overflow-x: hidden;
   }
@@ -14,16 +15,107 @@
 }
 
 .shadow-card {
-  box-shadow:
-    0 8px 24px -4px rgba(15, 23, 42, 0.05),
-    0 2px 6px 0 rgba(15, 23, 42, 0.03);
+  box-shadow: 0 8px 24px rgba(30, 64, 110, 0.06);
 }
 
 .shadow-soft {
-  box-shadow: 0 2px 8px 0 rgba(15, 23, 42, 0.06);
+  box-shadow: 0 4px 14px rgba(30, 64, 110, 0.08);
+}
+
+.card-sky {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #59BBF8 0%, #3CA4F0 100%);
+  box-shadow: 0 10px 24px -8px rgba(60, 164, 240, 0.45);
+}
+
+.card-amber {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #F8BD52 0%, #EF9F35 100%);
+  box-shadow: 0 10px 24px -8px rgba(239, 159, 53, 0.45);
+}
+
+.card-indigo {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #8887CA 0%, #6D6CB2 100%);
+  box-shadow: 0 10px 24px -8px rgba(109, 108, 178, 0.45);
+}
+
+.card-mint {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #64D7CA 0%, #46C2B5 100%);
+  box-shadow: 0 10px 24px -8px rgba(70, 194, 181, 0.45);
+}
+
+.card-coral {
+  position: relative;
+  overflow: hidden;
+  background: linear-gradient(135deg, #F8B457 0%, #EE8B47 100%);
+  box-shadow: 0 10px 24px -8px rgba(238, 139, 71, 0.45);
 }
 
 .lcd-matrix {
-  background: linear-gradient(135deg, #052e24 0%, #064e3b 100%);
-  box-shadow: inset 0 0 18px rgba(16, 185, 129, 0.14);
+  background: linear-gradient(135deg, #052e27 0%, #08443a 100%);
+  box-shadow: inset 0 0 16px rgba(92, 210, 198, 0.2);
+}
+
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+@keyframes fadeSlideUp {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+@keyframes bannerSlideDown {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-tab-in {
+  animation: fadeSlideUp 200ms ease-out both;
+}
+
+.animate-card-in {
+  animation: fadeSlideUp 220ms ease-out both;
+}
+
+.animate-banner-in {
+  animation: bannerSlideDown 220ms ease-out both;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-tab-in,
+  .animate-card-in,
+  .animate-banner-in {
+    animation: none;
+  }
+
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+    animation-duration: 0.01ms !important;
+  }
 }

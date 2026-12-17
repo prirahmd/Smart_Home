@@ -1,93 +1,77 @@
-import { Wifi, WifiOff, FlaskConical } from 'lucide-react';
+import { Bell } from 'lucide-react';
 
 export function Header({
+  displayName,
   isOnline,
-  demoMode,
-  isFirebaseConfigured,
-  onToggleDemoMode,
+  unreadCount = 0,
+  notificationPermission,
+  onOpenNotifications,
+  onOpenProfile,
 }) {
+  const showDot = unreadCount > 0 || notificationPermission === 'default';
+
   return (
-    <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl">
-      <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2.5 px-4 py-3.5 sm:flex-nowrap sm:gap-3 sm:px-6">
-        <div className="flex min-w-0 items-center gap-3">
-          <div className="shadow-soft flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-gradient-to-br from-indigo-600 to-blue-600 p-1.5">
-            <img
-              src="/logo.png"
-              alt="Smart Home Control Logo"
-              className="h-full w-full object-contain"
-            />
-          </div>
-          <div className="min-w-0">
-            <h1 className="truncate text-base font-bold tracking-tight text-slate-900 sm:text-lg">
-              Smart Home Control
-            </h1>
-            <p className="truncate text-xs font-medium text-slate-500">
-              {demoMode
-                ? 'Demo Mode • Data Simulasi'
-                : 'Arduino UNO • Firebase Realtime'}
-            </p>
-          </div>
+    <header className="flex items-center justify-between gap-3 px-4 pt-5 pb-2">
+      <button
+        type="button"
+        onClick={onOpenProfile}
+        aria-label="Buka profil akun"
+        className="flex min-w-0 cursor-pointer items-center gap-3 text-left transition active:scale-95"
+      >
+        <div className="shadow-soft flex h-11 w-11 shrink-0 items-center justify-center overflow-hidden rounded-2xl bg-[#4FB3F6]/15 p-1.5">
+          <img
+            src="/icon.png"
+            alt="Ikon Rumah Pintar"
+            className="h-full w-full object-contain"
+          />
         </div>
+        <div className="min-w-0">
+          <h1 className="truncate text-lg font-bold tracking-tight text-[#1E2433]">
+            Halo, {displayName || 'Asyraf'}
+          </h1>
+          <p className="truncate text-xs font-medium text-[#6E7A8A]">
+            Rumah Pintar
+          </p>
+        </div>
+      </button>
 
-        <div className="flex w-full items-center justify-between gap-2.5 border-t border-slate-100 pt-2.5 sm:w-auto sm:justify-end sm:border-t-0 sm:pt-0">
-          {/* Sakelar Demo Mode */}
-          <button
-            type="button"
-            role="switch"
-            aria-checked={demoMode}
-            disabled={!isFirebaseConfigured}
-            onClick={onToggleDemoMode}
-            title={
-              isFirebaseConfigured
-                ? 'Aktifkan atau matikan Demo Mode (simulasi lokal tanpa mengubah Firebase)'
-                : 'Demo Mode aktif otomatis karena .env Firebase belum diisi'
-            }
-            className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-xs font-semibold transition ${
-              demoMode
-                ? 'border-violet-200 bg-violet-50 text-violet-700'
-                : 'border-slate-200 bg-slate-50 text-slate-600 hover:bg-slate-100'
-            } ${!isFirebaseConfigured ? 'cursor-not-allowed opacity-80' : 'cursor-pointer'}`}
-          >
-            <FlaskConical className="h-3.5 w-3.5 shrink-0" />
-            <span>Demo Mode</span>
-            <span
-              className={`relative inline-flex h-4 w-7 shrink-0 items-center rounded-full transition-colors ${
-                demoMode ? 'bg-violet-600' : 'bg-slate-300'
-              }`}
-            >
-              <span
-                className={`inline-block h-3 w-3 transform rounded-full bg-white shadow transition-transform ${
-                  demoMode ? 'translate-x-3.5' : 'translate-x-0.5'
-                }`}
-              />
-            </span>
-          </button>
-
-          {/* Badge Status Koneksi */}
-          <span
-            className={`inline-flex shrink-0 items-center gap-1.5 rounded-full border px-3.5 py-1.5 text-xs font-bold transition-colors ${
-              isOnline
-                ? 'border-emerald-200 bg-emerald-50 text-emerald-700'
-                : 'border-rose-200 bg-rose-50 text-rose-700'
-            }`}
-          >
-            {isOnline ? (
-              <>
-                <span className="relative flex h-2 w-2">
-                  <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-emerald-400 opacity-75" />
-                  <span className="relative inline-flex h-2 w-2 rounded-full bg-emerald-500" />
-                </span>
-                <Wifi className="hidden h-3.5 w-3.5 sm:block" />
-                Online
-              </>
-            ) : (
-              <>
-                <WifiOff className="h-3.5 w-3.5" />
-                Perangkat Offline
-              </>
+      <div className="flex shrink-0 items-center gap-2">
+        <span
+          className={`shadow-soft inline-flex items-center gap-1.5 rounded-full bg-white px-3 py-1.5 text-xs font-bold ${
+            isOnline ? 'text-[#1E2433]' : 'text-[#6E7A8A]'
+          }`}
+        >
+          <span className="relative flex h-2 w-2">
+            {isOnline && (
+              <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-[#34B37E] opacity-75" />
             )}
+            <span
+              className={`relative inline-flex h-2 w-2 rounded-full ${
+                isOnline ? 'bg-[#34B37E]' : 'bg-[#F7B24B]'
+              }`}
+            />
           </span>
-        </div>
+          {isOnline ? 'Terhubung' : 'Terputus'}
+        </span>
+
+        <button
+          type="button"
+          onClick={onOpenNotifications}
+          aria-label="Buka histori notifikasi"
+          title="Histori Notifikasi"
+          className="shadow-soft relative flex h-9 w-9 cursor-pointer items-center justify-center rounded-full bg-white text-[#1E2433] transition hover:text-[#4FB3F6] active:scale-95"
+        >
+          <Bell className="h-4 w-4" />
+          {unreadCount > 0 ? (
+            <span className="absolute -top-0.5 -right-0.5 flex h-4 min-w-4 items-center justify-center rounded-full bg-[#EF9F35] px-1 text-[9px] font-extrabold text-white">
+              {unreadCount > 9 ? '9+' : unreadCount}
+            </span>
+          ) : (
+            showDot && (
+              <span className="absolute top-1.5 right-1.5 h-2 w-2 rounded-full bg-[#EF9F35]" />
+            )
+          )}
+        </button>
       </div>
     </header>
   );

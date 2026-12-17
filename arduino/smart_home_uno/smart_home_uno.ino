@@ -1,400 +1,509 @@
-/*
- * Smart Home Control - Firmware Arduino UNO
- * =========================================
- * Pemetaan Pin (sesuai PRD):
- *   D2      : Sensor DHT11 (Suhu & Kelembapan)
- *   D3      : Sensor Gerak PIR
- *   D4      : Sensor Suara / Mikrofon (DO)
- *   D5      : Tombol Hijau (Tamu)       [INPUT_PULLUP -> hubungkan ke GND]
- *   D6      : Tombol Kuning (Kurir)     [INPUT_PULLUP -> hubungkan ke GND]
- *   D7      : Active Buzzer
- *   D9      : 2x Lampu LED Ruangan
- *   D10     : Servo Motor SG90 (Kanopi Jemuran)
- *   A0      : Sensor Air / Hujan
- *   A4 & A5 : LCD 16x2 I2C (SDA & SCL)
- *
- * Library Arduino IDE yang perlu di-install:
- *   1. "DHT sensor library" oleh Adafruit (beserta Adafruit Unified Sensor)
- *   2. "LiquidCrystal I2C" oleh Frank de Brabander
- *   3. "Servo" (bawaan Arduino IDE)
- *
- * Protokol USB Serial (9600 baud):
- *   Arduino -> Bridge:
- *     STATE|<temp>|<hum>|<motion:0/1>|<rain:0/1>|<water:0-1023>|<lamp:ON/OFF>|<lampMode:AUTO/MANUAL>|<canopy:OPEN/CLOSED>|<canopyMode:AUTO/MANUAL>
- *     EVENT|GUEST
- *     EVENT|PARCEL
- *   Bridge -> Arduino:
- *     LAMP|ON | LAMP|OFF | LAMP|AUTO
- *     CANOPY|COVER | CANOPY|UNCOVER | CANOPY|AUTO
- *     LCD|<teks maks 32 char ASCII>  (kosong = reset ke standby)
- */
-
 #include <Wire.h>
 #include <LiquidCrystal_I2C.h>
 #include <DHT.h>
 #include <Servo.h>
 
-// ===================== KONFIGURASI PIN =====================
-#define PIN_DHT           2
-#define PIN_PIR           3
-#define PIN_SOUND         4
-#define PIN_BTN_GUEST     5
-#define PIN_BTN_PARCEL    6
-#define PIN_BUZZER        7
-#define PIN_LED           9
-#define PIN_SERVO         10
-#define PIN_WATER         A0
+// ================= KONFIGURASI PIN =================
+// Ubah 0x27 menjadi 0x3F jika LCD kamu pakai alamat 0x3F
+LiquidCrystal_I2C lcd(0x27, 16, 2);
 
-// ===================== KALIBRASI HARDWARE =====================
-#define DHT_TYPE              DHT11
-#define LCD_I2C_ADDR          0x27   // Ganti ke 0x3F jika LCD tidak menampilkan teks
+#define DHTPIN  2
+#define DHTTYPE DHT11
+DHT dht(DHTPIN, DHTTYPE);
 
-// Sudut Servo SG90 (sesuaikan dengan mekanik kanopi kipas lipat Anda)
-#define CANOPY_OPEN_ANGLE     15     // Derajat saat kanopi TERBUKA
-#define CANOPY_CLOSED_ANGLE   105    // Derajat saat kanopi TERTUTUP
+Servo kanopiServo;
 
-// Kalibrasi Sensor Air (A0):
-// Jika memakai Water Level Sensor merah (nilai NAIK saat basah), set WATER_ACTIVE_HIGH = true.
-// Jika memakai modul Rain Sensor FC-37/YL-83 (nilai TURUN saat basah), set WATER_ACTIVE_HIGH = false.
-#define WATER_ACTIVE_HIGH     true
-#define WATER_THRESHOLD       350    // Ambang batas basah/kering (0 - 1023)
+const int PIR_PIN    = 3;
+const int BTN_TAMU   = 5;
+const int BTN_PAKET  = 6;
+const int BUZZER_PIN = 7;
+const int LED_PIN    = 9;
+const int SERVO_PIN  = 10;
+const int WATER_PIN  = A0;
 
-// Durasi & Timeout (ms)
-#define DHT_INTERVAL_MS       2000UL
-#define STATE_INTERVAL_MS     1000UL
-#define PIR_AUTO_OFF_MS       15000UL
-#define LCD_MSG_TIMEOUT_MS    20000UL
-#define BTN_DEBOUNCE_MS       350UL
-#define CLAP_DEBOUNCE_MS      120UL
-#define DOUBLE_CLAP_WINDOW_MS 550UL
+// ================= PENGATURAN WAKTU & AMBANG BATAS =================
+const unsigned long LAMPU_PIR_TIMEOUT  = 15000; // Lampu PIR mati otomatis 15 dtk tanpa gerak
+const unsigned long LCD_ALERT_TIMEOUT  = 5000;  // Notif bel tampil 5 dtk
+const unsigned long LCD_CUSTOM_TIMEOUT = 20000; // Pesan kustom balik ke standby setelah 20 dtk
+const unsigned long LCD_SCROLL_MS      = 350;   // Kecepatan running text (ms)
+const unsigned long TELEMETRY_INTERVAL = 2000;  // Kirim JSON sensor tiap 2 dtk
+const unsigned long WATER_INTERVAL     = 300;
+const unsigned long SERVO_INTERVAL     = 15;
 
-// ===================== OBJEK HARDWARE =====================
-DHT dht(PIN_DHT, DHT_TYPE);
-LiquidCrystal_I2C lcd(LCD_I2C_ADDR, 16, 2);
-Servo canopyServo;
+const int SUDUT_CERAH  = 15;
+const int SUDUT_HUJAN  = 165;
+const int BATAS_HUJAN  = 250;
+const int BATAS_KERING = 200;
 
-// ===================== VARIABEL STATE =====================
-// Sensor
-float temperature = 27.5;
-int humidity = 62;
+// Kalimat standby default LCD
+const char* DEFAULT_LCD_LINE1 = "SELAMAT DATANG";
+const char* DEFAULT_LCD_LINE2 = "Silakan tekan tombol bel";
+
+// ================= MELODI BEL PINTU (BUZZER PASIF) =================
+struct Nada {
+  int freq;      // Frekuensi Hz (0 = jeda diam)
+  int durasiMs;  // Durasi nada dalam milidetik
+};
+
+// Tombol Hijau (Tamu): Bel klasik "Ding - Dong" (E5 -> C5)
+const Nada MELODI_TAMU[] = {
+  {659, 320},
+  {0,   60},
+  {523, 550}
+};
+const byte LEN_TAMU = sizeof(MELODI_TAMU) / sizeof(MELODI_TAMU[0]);
+
+// Tombol Kuning (Paket): Bel notifikasi "Ting - Tong - Ting!" (D5 -> G5 -> C6)
+const Nada MELODI_PAKET[] = {
+  {587, 130},
+  {0,   40},
+  {784, 130},
+  {0,   40},
+  {1047, 320}
+};
+const byte LEN_PAKET = sizeof(MELODI_PAKET) / sizeof(MELODI_PAKET[0]);
+
+// ================= VARIABEL STATUS =================
+char lcdLine1[65] = "SELAMAT DATANG";
+char lcdLine2[97] = "Silakan tekan tombol bel";
+bool lcdAlertAktif  = false;
+bool lcdCustomAktif = false;
+unsigned long waktuLcdAlert  = 0;
+unsigned long waktuLcdCustom = 0;
+unsigned long waktuLcdScroll = 0;
+int scrollPos1 = 0, scrollPos2 = 0;
+byte jedaAwalScroll = 3;
+
+char serialBuf[128];
+byte serialIdx = 0;
+
+// Lampu, Mode Manual/Auto, & PIR
+bool lampOn         = false;
+bool lampManual     = false; // true = sensor PIR dikunci nonaktif
 bool motionDetected = false;
-bool isRaining = false;
-int waterLevel = 0;
+unsigned long waktuGerakTerakhir = 0;
 
-// Lampu
-enum LampCmd { LAMP_AUTO, LAMP_MANUAL_ON, LAMP_MANUAL_OFF };
-LampCmd lampMode = LAMP_AUTO;
-bool lampOn = false;
-unsigned long lastMotionTime = 0;
+// Tombol & Pemutar Melodi Non-Blocking
+bool tamuSebelumnya  = HIGH;
+bool paketSebelumnya = HIGH;
+unsigned long waktuTombolTerakhir = 0;
 
-// Sensor Suara (1x tepuk = NYALA, 2x tepuk cepat = MATI)
-bool lastSoundState = LOW;
-unsigned long lastClapTime = 0;
-int clapCount = 0;
+const Nada* melodiAktif = NULL;
+byte melodiPanjang = 0;
+byte melodiIndex   = 0;
+unsigned long waktuNadaMulai = 0;
 
-// Kanopi
-enum CanopyCmd { CANOPY_AUTO, CANOPY_MANUAL_COVER, CANOPY_MANUAL_UNCOVER };
-CanopyCmd canopyMode = CANOPY_AUTO;
-bool canopyClosed = false;
+// Sensor Air & Servo
+bool sedangHujan     = false;
+bool servoManual     = false; // true = sensor air tidak menggerakkan servo
+int nilaiAirTerakhir = 0;
+int sudutSekarang    = SUDUT_CERAH;
+int targetSudut      = SUDUT_CERAH;
+unsigned long waktuAirTerakhir   = 0;
+unsigned long waktuServoTerakhir = 0;
 
-// Bel Pintu & Buzzer Non-Blocking
-unsigned long lastGuestBtnTime = 0;
-unsigned long lastParcelBtnTime = 0;
-int buzzerRemainingBeeps = 0;
-unsigned long buzzerIntervalMs = 0;
-unsigned long lastBuzzerToggle = 0;
-bool buzzerActive = false;
+// DHT11 & Telemetri
+unsigned long waktuTelemetriTerakhir = 0;
+float suhuTerakhir   = NAN;
+float lembapTerakhir = NAN;
 
-// LCD 16x2
-String lcdCustomMessage = "";
-unsigned long lcdMessageTime = 0;
-bool lcdDirty = true;
+// ================= FUNGSI PEMUTAR MELODI BEL =================
+void mulaiMelodi(const Nada* melodi, byte panjang) {
+  melodiAktif    = melodi;
+  melodiPanjang  = panjang;
+  melodiIndex    = 0;
+  waktuNadaMulai = millis();
 
-// Timer berkala
-unsigned long lastDhtRead = 0;
-unsigned long lastStateSend = 0;
-
-// Buffer Serial
-String serialBuffer = "";
-
-// ===================== HELPER FUNGSI =====================
-void startBuzzerPattern(int beeps, unsigned long intervalMs) {
-  buzzerRemainingBeeps = beeps * 2; // ON + OFF untuk setiap bunyi
-  buzzerIntervalMs = intervalMs;
-  buzzerActive = false;
-  lastBuzzerToggle = 0;
+  if (melodi[0].freq > 0) tone(BUZZER_PIN, melodi[0].freq);
+  else noTone(BUZZER_PIN);
 }
 
-void updateBuzzer(unsigned long now) {
-  if (buzzerRemainingBeeps <= 0) {
-    digitalWrite(PIN_BUZZER, LOW);
+void updateMelodi(unsigned long now) {
+  if (melodiAktif == NULL) return;
+
+  if (now - waktuNadaMulai >= (unsigned long)melodiAktif[melodiIndex].durasiMs) {
+    melodiIndex++;
+    if (melodiIndex >= melodiPanjang) {
+      noTone(BUZZER_PIN);
+      melodiAktif = NULL;
+    } else {
+      waktuNadaMulai = now;
+      if (melodiAktif[melodiIndex].freq > 0) {
+        tone(BUZZER_PIN, melodiAktif[melodiIndex].freq);
+      } else {
+        noTone(BUZZER_PIN);
+      }
+    }
+  }
+}
+
+// ================= FUNGSI LCD & RUNNING TEXT =================
+void salinTeksBersih(char* dest, size_t maxLen, const char* src, int srcLimit = -1) {
+  size_t out = 0;
+  int i = 0;
+  while (src[i] != '\0' && (srcLimit < 0 || i < srcLimit) && out < maxLen - 1) {
+    byte b = (byte)src[i++];
+    if (b >= 32 && b <= 126) {
+      dest[out++] = (char)b;
+    }
+  }
+  dest[out] = '\0';
+}
+
+void cetakBarisScroll(int row, const char* teks, int offset) {
+  lcd.setCursor(0, row);
+  int len = strlen(teks);
+
+  if (len <= 16) {
+    for (int i = 0; i < 16; i++) {
+      lcd.print(i < len ? teks[i] : ' ');
+    }
+  } else {
+    int loopLen = len + 4; // Jeda 4 spasi sebelum teks mengulang
+    for (int i = 0; i < 16; i++) {
+      int idx = (offset + i) % loopLen;
+      lcd.print(idx < len ? teks[idx] : ' ');
+    }
+  }
+}
+
+void tampilPesanKustomLCD() {
+  scrollPos1 = 0;
+  scrollPos2 = 0;
+  jedaAwalScroll = 3;
+  waktuLcdScroll = millis();
+  cetakBarisScroll(0, lcdLine1, 0);
+  cetakBarisScroll(1, lcdLine2, 0);
+  lcdAlertAktif = false;
+}
+
+void resetPesanDefaultLCD() {
+  strcpy(lcdLine1, DEFAULT_LCD_LINE1);
+  strcpy(lcdLine2, DEFAULT_LCD_LINE2);
+  lcdCustomAktif = false;
+  tampilPesanKustomLCD();
+}
+
+void tampilAlertLCD(const char* baris1, const char* baris2) {
+  cetakBarisScroll(0, baris1, 0);
+  cetakBarisScroll(1, baris2, 0);
+  lcdAlertAktif = true;
+  waktuLcdAlert = millis();
+}
+
+void updateScrollLCD(unsigned long now) {
+  if (lcdAlertAktif) return;
+
+  int len1 = strlen(lcdLine1);
+  int len2 = strlen(lcdLine2);
+  if (len1 <= 16 && len2 <= 16) return;
+
+  if (now - waktuLcdScroll >= LCD_SCROLL_MS) {
+    waktuLcdScroll = now;
+    if (jedaAwalScroll > 0) {
+      jedaAwalScroll--;
+      return;
+    }
+    if (len1 > 16) {
+      scrollPos1 = (scrollPos1 + 1) % (len1 + 4);
+      cetakBarisScroll(0, lcdLine1, scrollPos1);
+    }
+    if (len2 > 16) {
+      scrollPos2 = (scrollPos2 + 1) % (len2 + 4);
+      cetakBarisScroll(1, lcdLine2, scrollPos2);
+    }
+  }
+}
+
+void aturPesanKustom(const char* teks) {
+  if (teks[0] == '\0') {
+    resetPesanDefaultLCD();
     return;
   }
-  if (lastBuzzerToggle == 0 || (now - lastBuzzerToggle >= buzzerIntervalMs)) {
-    lastBuzzerToggle = now;
-    buzzerActive = !buzzerActive;
-    digitalWrite(PIN_BUZZER, buzzerActive ? HIGH : LOW);
-    buzzerRemainingBeeps--;
-    if (buzzerRemainingBeeps == 0) {
-      digitalWrite(PIN_BUZZER, LOW);
-      buzzerActive = false;
+
+  const char* pemisah = strchr(teks, '|');
+
+  if (pemisah != NULL) {
+    salinTeksBersih(lcdLine1, sizeof(lcdLine1), teks, (int)(pemisah - teks));
+    salinTeksBersih(lcdLine2, sizeof(lcdLine2), pemisah + 1);
+    if (lcdLine1[0] == '\0' && lcdLine2[0] == '\0') {
+      resetPesanDefaultLCD();
+      return;
     }
-  }
-}
-
-void applyLampOutput(bool on) {
-  if (lampOn != on) {
-    lampOn = on;
-    digitalWrite(PIN_LED, lampOn ? HIGH : LOW);
-  }
-}
-
-void applyCanopyOutput(bool closed) {
-  if (canopyClosed != closed) {
-    canopyClosed = closed;
-    canopyServo.write(canopyClosed ? CANOPY_CLOSED_ANGLE : CANOPY_OPEN_ANGLE);
-  }
-}
-
-void renderLcd() {
-  lcd.clear();
-  if (lcdCustomMessage.length() > 0) {
-    String line1 = lcdCustomMessage.substring(0, min(16, (int)lcdCustomMessage.length()));
-    String line2 = lcdCustomMessage.length() > 16
-      ? lcdCustomMessage.substring(16, min(32, (int)lcdCustomMessage.length()))
-      : "";
-    lcd.setCursor(0, 0);
-    lcd.print(line1);
-    lcd.setCursor(0, 1);
-    lcd.print(line2);
   } else {
-    lcd.setCursor(0, 0);
-    lcd.print("Suhu: ");
-    lcd.print(temperature, 1);
-    lcd.print(" C");
-    lcd.setCursor(0, 1);
-    lcd.print("Lembap: ");
-    lcd.print(humidity);
-    lcd.print("%");
+    char hasil[97];
+    salinTeksBersih(hasil, sizeof(hasil), teks);
+
+    if (hasil[0] == '\0') {
+      resetPesanDefaultLCD();
+      return;
+    }
+
+    // Selalu tampilkan judul "PESAN PEMILIK" di baris 1 untuk pesan pendek maupun panjang
+    strcpy(lcdLine1, "PESAN PEMILIK");
+    strcpy(lcdLine2, hasil);
   }
-  lcdDirty = false;
+
+  lcdCustomAktif = true;
+  waktuLcdCustom = millis();
+  tampilPesanKustomLCD();
 }
 
-void sendStateToBridge() {
-  Serial.print(F("STATE|"));
-  Serial.print(temperature, 1);
-  Serial.print('|');
-  Serial.print(humidity);
-  Serial.print('|');
-  Serial.print(motionDetected ? 1 : 0);
-  Serial.print('|');
-  Serial.print(isRaining ? 1 : 0);
-  Serial.print('|');
-  Serial.print(waterLevel);
-  Serial.print('|');
-  Serial.print(lampOn ? F("ON") : F("OFF"));
-  Serial.print('|');
-  Serial.print(lampMode == LAMP_AUTO ? F("AUTO") : F("MANUAL"));
-  Serial.print('|');
-  Serial.print(canopyClosed ? F("CLOSED") : F("OPEN"));
-  Serial.print('|');
-  Serial.println(canopyMode == CANOPY_AUTO ? F("AUTO") : F("MANUAL"));
+// ================= FUNGSI JSON TELEMETRI =================
+void cetakStringJSON(const char* s) {
+  Serial.print('"');
+  while (*s) {
+    if (*s == '"' || *s == '\\') Serial.print('\\');
+    if ((byte)(*s) >= 32) Serial.print(*s);
+    s++;
+  }
+  Serial.print('"');
 }
 
-void handleSerialCommand(String line) {
-  line.trim();
-  if (line.length() == 0) return;
+void kirimEventJSON(const char* namaEvent) {
+  Serial.print(F("{\"type\":\"event\",\"event\":"));
+  cetakStringJSON(namaEvent);
+  Serial.println(F("}"));
+}
 
-  int sep = line.indexOf('|');
-  if (sep == -1) return;
+void kirimStatusJSON() {
+  Serial.print(F("{\"type\":\"status\",\"temp\":"));
+  if (isnan(suhuTerakhir)) Serial.print(F("null"));
+  else Serial.print(suhuTerakhir, 1);
 
-  String cmd = line.substring(0, sep);
-  String val = line.substring(sep + 1);
+  Serial.print(F(",\"hum\":"));
+  if (isnan(lembapTerakhir)) Serial.print(F("null"));
+  else Serial.print((int)lembapTerakhir);
 
-  if (cmd == "LAMP") {
-    if (val == "ON") {
-      lampMode = LAMP_MANUAL_ON;
-      applyLampOutput(true);
-    } else if (val == "OFF") {
-      lampMode = LAMP_MANUAL_OFF;
-      applyLampOutput(false);
-    } else if (val == "AUTO") {
-      lampMode = LAMP_AUTO;
-      if (motionDetected) {
-        lastMotionTime = millis();
-        applyLampOutput(true);
-      } else {
-        applyLampOutput(false);
-      }
+  Serial.print(F(",\"motion\":"));
+  Serial.print(motionDetected ? F("true") : F("false"));
+
+  Serial.print(F(",\"lamp\":"));
+  Serial.print(lampOn ? F("true") : F("false"));
+
+  Serial.print(F(",\"lampMode\":"));
+  Serial.print(lampManual ? F("\"MANUAL\"") : F("\"AUTO\""));
+
+  Serial.print(F(",\"rain\":"));
+  Serial.print(sedangHujan ? F("true") : F("false"));
+
+  Serial.print(F(",\"rainVal\":"));
+  Serial.print(nilaiAirTerakhir);
+
+  Serial.print(F(",\"canopy\":"));
+  Serial.print(targetSudut == SUDUT_HUJAN ? F("\"CLOSED\"") : F("\"OPEN\""));
+
+  Serial.print(F(",\"canopyMode\":"));
+  Serial.print(servoManual ? F("\"MANUAL\"") : F("\"AUTO\""));
+
+  Serial.print(F(",\"lcd1\":"));
+  cetakStringJSON(lcdLine1);
+  Serial.print(F(",\"lcd2\":"));
+  cetakStringJSON(lcdLine2);
+  Serial.println(F("}"));
+}
+
+// ================= PARSER PERINTAH SERIAL =================
+void prosesPerintah(char* cmd) {
+  if (strncmp(cmd, "LCD:", 4) == 0) {
+    aturPesanKustom(cmd + 4);
+    kirimEventJSON("LCD_UPDATED");
+    kirimStatusJSON();
+  } else if (strcmp(cmd, "LCD_RESET") == 0) {
+    resetPesanDefaultLCD();
+    kirimEventJSON("LCD_RESET");
+    kirimStatusJSON();
+  } else if (strcmp(cmd, "LAMP:ON") == 0) {
+    lampManual = true;
+    lampOn = true;
+    motionDetected = false;
+    digitalWrite(LED_PIN, HIGH);
+    kirimEventJSON("LAMP_ON_APP");
+    kirimStatusJSON();
+  } else if (strcmp(cmd, "LAMP:OFF") == 0) {
+    lampManual = true;
+    lampOn = false;
+    motionDetected = false;
+    digitalWrite(LED_PIN, LOW);
+    kirimEventJSON("LAMP_OFF_APP");
+    kirimStatusJSON();
+  } else if (strcmp(cmd, "LAMP:AUTO") == 0) {
+    lampManual = false;
+    motionDetected = (digitalRead(PIR_PIN) == HIGH);
+    if (motionDetected) {
+      lampOn = true;
+      waktuGerakTerakhir = millis();
+      digitalWrite(LED_PIN, HIGH);
+    } else {
+      lampOn = false;
+      digitalWrite(LED_PIN, LOW);
     }
-    sendStateToBridge();
-  } else if (cmd == "CANOPY") {
-    if (val == "COVER") {
-      canopyMode = CANOPY_MANUAL_COVER;
-      applyCanopyOutput(true);
-    } else if (val == "UNCOVER") {
-      canopyMode = CANOPY_MANUAL_UNCOVER;
-      applyCanopyOutput(false);
-    } else if (val == "AUTO") {
-      canopyMode = CANOPY_AUTO;
-      applyCanopyOutput(isRaining);
-    }
-    sendStateToBridge();
-  } else if (cmd == "LCD") {
-    // Filter hanya ASCII printable maks 32 karakter
-    String clean = "";
-    for (unsigned int i = 0; i < val.length() && clean.length() < 32; i++) {
-      char c = val.charAt(i);
-      if (c >= 32 && c <= 126) {
-        clean += c;
-      }
-    }
-    lcdCustomMessage = clean;
-    lcdMessageTime = millis();
-    lcdDirty = true;
+    kirimEventJSON("LAMP_AUTO");
+    kirimStatusJSON();
+  } else if (strcmp(cmd, "SERVO:OPEN") == 0) {
+    servoManual = true;
+    targetSudut = SUDUT_CERAH;
+    kirimEventJSON("CANOPY_OPEN_APP");
+    kirimStatusJSON();
+  } else if (strcmp(cmd, "SERVO:CLOSE") == 0) {
+    servoManual = true;
+    targetSudut = SUDUT_HUJAN;
+    kirimEventJSON("CANOPY_CLOSE_APP");
+    kirimStatusJSON();
+  } else if (strcmp(cmd, "SERVO:AUTO") == 0) {
+    servoManual = false;
+    targetSudut = sedangHujan ? SUDUT_HUJAN : SUDUT_CERAH;
+    kirimEventJSON("CANOPY_AUTO");
+    kirimStatusJSON();
   }
 }
 
-void readSerialCommands() {
+void cekSerialMasuk() {
   while (Serial.available() > 0) {
-    char c = (char)Serial.read();
+    char c = Serial.read();
+    if (c == '\r') continue;
+
     if (c == '\n') {
-      handleSerialCommand(serialBuffer);
-      serialBuffer = "";
-    } else if (c != '\r') {
-      if (serialBuffer.length() < 64) {
-        serialBuffer += c;
+      serialBuf[serialIdx] = '\0';
+      if (serialIdx > 0) {
+        prosesPerintah(serialBuf);
       }
+      serialIdx = 0;
+    } else if (serialIdx < sizeof(serialBuf) - 1) {
+      serialBuf[serialIdx++] = c;
     }
   }
 }
 
-// ===================== SETUP =====================
+// ================= SETUP =================
 void setup() {
   Serial.begin(9600);
 
-  pinMode(PIN_PIR, INPUT);
-  pinMode(PIN_SOUND, INPUT);
-  pinMode(PIN_BTN_GUEST, INPUT_PULLUP);
-  pinMode(PIN_BTN_PARCEL, INPUT_PULLUP);
-  pinMode(PIN_BUZZER, OUTPUT);
-  pinMode(PIN_LED, OUTPUT);
+  pinMode(BTN_TAMU, INPUT_PULLUP);
+  pinMode(BTN_PAKET, INPUT_PULLUP);
+  pinMode(BUZZER_PIN, OUTPUT);
+  pinMode(PIR_PIN, INPUT);
+  pinMode(LED_PIN, OUTPUT);
 
-  digitalWrite(PIN_BUZZER, LOW);
-  digitalWrite(PIN_LED, LOW);
+  digitalWrite(BUZZER_PIN, LOW);
+  digitalWrite(LED_PIN, LOW);
 
   dht.begin();
 
-  canopyServo.attach(PIN_SERVO);
-  canopyServo.write(CANOPY_OPEN_ANGLE);
-  canopyClosed = false;
+  kanopiServo.attach(SERVO_PIN);
+  kanopiServo.write(SUDUT_CERAH);
 
   lcd.init();
   lcd.backlight();
-  lcd.setCursor(0, 0);
-  lcd.print("Smart Home Ready");
-  lcd.setCursor(0, 1);
-  lcd.print("Menghubungkan...");
-  delay(1200);
-  lcdDirty = true;
+
+  resetPesanDefaultLCD();
+  kirimEventJSON("SYSTEM_READY");
 }
 
-// ===================== MAIN LOOP =====================
+// ================= LOOP UTAMA =================
 void loop() {
   unsigned long now = millis();
 
-  // 1. Proses perintah dari Laptop A (Bridge)
-  readSerialCommands();
+  // 0. CEK PERINTAH MASUK, RUNNING TEXT LCD, & MELODI BEL
+  cekSerialMasuk();
+  updateScrollLCD(now);
+  updateMelodi(now);
 
-  // 2. Update pola buzzer non-blocking
-  updateBuzzer(now);
+  // 1. CEK TOMBOL BEL PINTU (MELODI BERBEDA UNTUK TAMU & PAKET)
+  bool tamuNow  = digitalRead(BTN_TAMU);
+  bool paketNow = digitalRead(BTN_PAKET);
 
-  // 3. Tombol Bel Pintu (Area Depan)
-  if (digitalRead(PIN_BTN_GUEST) == LOW && (now - lastGuestBtnTime > BTN_DEBOUNCE_MS)) {
-    lastGuestBtnTime = now;
-    startBuzzerPattern(2, 320); // 2x pelan
-    Serial.println(F("EVENT|GUEST"));
+  if (now - waktuTombolTerakhir > 400) {
+    if (tamuNow == LOW && tamuSebelumnya == HIGH) {
+      waktuTombolTerakhir = now;
+      tampilAlertLCD("ADA TAMU!", "Notif Terkirim");
+      mulaiMelodi(MELODI_TAMU, LEN_TAMU);
+      kirimEventJSON("TAMU");
+    } else if (paketNow == LOW && paketSebelumnya == HIGH) {
+      waktuTombolTerakhir = now;
+      tampilAlertLCD("KURIR PAKET!", "Notif Terkirim");
+      mulaiMelodi(MELODI_PAKET, LEN_PAKET);
+      kirimEventJSON("PAKET");
+    }
+  }
+  tamuSebelumnya  = tamuNow;
+  paketSebelumnya = paketNow;
+
+  // 2. CEK SENSOR AIR (HANYA MENGGERAKKAN SERVO JIKA MODE AUTO)
+  if (now - waktuAirTerakhir >= WATER_INTERVAL) {
+    waktuAirTerakhir = now;
+    nilaiAirTerakhir = analogRead(WATER_PIN);
+
+    if (!sedangHujan && nilaiAirTerakhir >= BATAS_HUJAN) {
+      sedangHujan = true;
+      if (!servoManual) targetSudut = SUDUT_HUJAN;
+      kirimEventJSON("RAIN_DETECTED");
+      kirimStatusJSON();
+    } else if (sedangHujan && nilaiAirTerakhir < BATAS_KERING) {
+      sedangHujan = false;
+      if (!servoManual) targetSudut = SUDUT_CERAH;
+      kirimEventJSON("WEATHER_CLEAR");
+      kirimStatusJSON();
+    }
   }
 
-  if (digitalRead(PIN_BTN_PARCEL) == LOW && (now - lastParcelBtnTime > BTN_DEBOUNCE_MS)) {
-    lastParcelBtnTime = now;
-    startBuzzerPattern(3, 130); // 3x cepat
-    Serial.println(F("EVENT|PARCEL"));
+  // 3. GERAK HALUS SERVO NON-BLOCKING
+  if (sudutSekarang != targetSudut) {
+    if (now - waktuServoTerakhir >= SERVO_INTERVAL) {
+      waktuServoTerakhir = now;
+      if (sudutSekarang < targetSudut) sudutSekarang += 2;
+      else sudutSekarang -= 2;
+      sudutSekarang = constrain(sudutSekarang, SUDUT_CERAH, SUDUT_HUJAN);
+      kanopiServo.write(sudutSekarang);
+    }
   }
 
-  // 4. Sensor DHT11 tiap 2 detik (Area Dalam)
-  if (now - lastDhtRead >= DHT_INTERVAL_MS) {
-    lastDhtRead = now;
+  // 4. CEK SENSOR GERAK PIR (NONAKTIF SAAT LAMP MODE MANUAL)
+  bool pirNow = (digitalRead(PIR_PIN) == HIGH);
+
+  if (!lampManual) {
+    motionDetected = pirNow;
+
+    if (pirNow) {
+      waktuGerakTerakhir = now;
+      if (!lampOn) {
+        lampOn = true;
+        digitalWrite(LED_PIN, HIGH);
+        kirimEventJSON("LAMP_ON_PIR");
+        kirimStatusJSON();
+      }
+    } else if (lampOn && (now - waktuGerakTerakhir >= LAMPU_PIR_TIMEOUT)) {
+      lampOn = false;
+      digitalWrite(LED_PIN, LOW);
+      kirimEventJSON("LAMP_OFF_PIR");
+      kirimStatusJSON();
+    }
+  } else {
+    motionDetected = false;
+  }
+
+  // 5. KEMBALIKAN LCD KE PESAN AKTIF SETELAH 5 DETIK ALERT BEL
+  now = millis();
+  if (lcdAlertAktif && (now - waktuLcdAlert >= LCD_ALERT_TIMEOUT)) {
+    tampilPesanKustomLCD();
+  }
+
+  // 6. KEMBALIKAN PESAN KUSTOM LCD KE STANDBY DEFAULT OTOMATIS (20 DETIK)
+  if (lcdCustomAktif && !lcdAlertAktif && (now - waktuLcdCustom >= LCD_CUSTOM_TIMEOUT)) {
+    resetPesanDefaultLCD();
+    kirimEventJSON("LCD_TIMEOUT_RESET");
+    kirimStatusJSON();
+  }
+
+  // 7. BACA DHT11 & KIRIM TELEMETRI JSON KE APLIKASI TIAP 2 DETIK
+  if (now - waktuTelemetriTerakhir >= TELEMETRY_INTERVAL) {
+    waktuTelemetriTerakhir = now;
     float t = dht.readTemperature();
     float h = dht.readHumidity();
     if (!isnan(t) && !isnan(h)) {
-      if (abs(t - temperature) >= 0.1 || (int)round(h) != humidity) {
-        temperature = t;
-        humidity = (int)round(h);
-        if (lcdCustomMessage.length() == 0) {
-          lcdDirty = true;
-        }
-      }
+      suhuTerakhir = t;
+      lembapTerakhir = h;
     }
-  }
-
-  // 5. Sensor PIR & Sensor Suara (Area Dalam)
-  motionDetected = (digitalRead(PIN_PIR) == HIGH);
-
-  bool soundState = (digitalRead(PIN_SOUND) == HIGH);
-  if (soundState && !lastSoundState && (now - lastClapTime > CLAP_DEBOUNCE_MS)) {
-    clapCount++;
-    lastClapTime = now;
-  }
-  lastSoundState = soundState;
-
-  if (lampMode == LAMP_AUTO) {
-    // Cek hasil tepukan tangan setelah jendela double-clap selesai
-    if (clapCount > 0 && (now - lastClapTime >= DOUBLE_CLAP_WINDOW_MS)) {
-      if (clapCount == 1) {
-        applyLampOutput(true);
-        lastMotionTime = now; // reset timer auto-off
-      } else if (clapCount >= 2) {
-        applyLampOutput(false);
-      }
-      clapCount = 0;
-    }
-
-    // Logika PIR (nyala saat ada gerak, mati otomatis 15 detik tanpa gerak)
-    if (motionDetected) {
-      lastMotionTime = now;
-      applyLampOutput(true);
-    } else if (lampOn && (now - lastMotionTime >= PIR_AUTO_OFF_MS)) {
-      applyLampOutput(false);
-    }
-  } else {
-    clapCount = 0;
-  }
-
-  // 6. Sensor Air & Kanopi Servo (Area Jemuran)
-  waterLevel = analogRead(PIN_WATER);
-  bool detectedRain = WATER_ACTIVE_HIGH
-    ? (waterLevel >= WATER_THRESHOLD)
-    : (waterLevel <= WATER_THRESHOLD);
-  isRaining = detectedRain;
-
-  if (canopyMode == CANOPY_AUTO) {
-    applyCanopyOutput(isRaining);
-  }
-
-  // 7. Timeout pesan LCD kembali ke tampilan standby suhu
-  if (lcdCustomMessage.length() > 0 && (now - lcdMessageTime >= LCD_MSG_TIMEOUT_MS)) {
-    lcdCustomMessage = "";
-    lcdDirty = true;
-  }
-
-  if (lcdDirty) {
-    renderLcd();
-  }
-
-  // 8. Kirim telemetry STATE tiap 1 detik ke Bridge
-  if (now - lastStateSend >= STATE_INTERVAL_MS) {
-    lastStateSend = now;
-    sendStateToBridge();
+    kirimStatusJSON();
   }
 }
