@@ -1,4 +1,4 @@
-import { Home, Wifi, WifiOff, FlaskConical } from 'lucide-react';
+import { Wifi, WifiOff, FlaskConical } from 'lucide-react';
 
 export function Header({
   isOnline,
@@ -10,8 +10,12 @@ export function Header({
     <header className="sticky top-0 z-20 border-b border-slate-200/80 bg-white/85 backdrop-blur-xl">
       <div className="mx-auto flex max-w-6xl flex-wrap items-center justify-between gap-2.5 px-4 py-3.5 sm:flex-nowrap sm:gap-3 sm:px-6">
         <div className="flex min-w-0 items-center gap-3">
-          <div className="shadow-soft flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-gradient-to-br from-indigo-600 to-blue-600 text-white">
-            <Home className="h-5 w-5" />
+          <div className="shadow-soft flex h-10 w-10 shrink-0 items-center justify-center rounded-[14px] bg-gradient-to-br from-indigo-600 to-blue-600 p-1.5">
+            <img
+              src="/logo.png"
+              alt="Smart Home Control Logo"
+              className="h-full w-full object-contain"
+            />
           </div>
           <div className="min-w-0">
             <h1 className="truncate text-base font-bold tracking-tight text-slate-900 sm:text-lg">
